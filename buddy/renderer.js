@@ -505,34 +505,19 @@ async function runCommandTag(target, cmd) {
   const risk = await window.pip.cmdRisk(cmd);
   const card = document.createElement('div');
   card.className = `cmdCard ${risk}`;
-  const head = { safe: '🔍 Checking (read-only - nothing is changed)',
+  const head = { safe: '🔍 Command requires approval',
     change: '⚙ Wants to run this - it changes something on this PC',
     danger: '⚠ RISKY - this can delete, stop or change important things' }[risk];
   card.innerHTML = `<div class="cmdHead">${head}</div><code>${esc(cmd)}</code>`;
   target.appendChild(card); log.scrollTop = log.scrollHeight;
-  let approved = false;
-  if (risk !== 'safe') {
-    const ok = await new Promise((resolve) => {
-      const row = document.createElement('div'); row.className = 'cmdBtns';
-      const no = document.createElement('button'); no.type = 'button'; no.textContent = 'Deny';
-      const yes = document.createElement('button'); yes.type = 'button';
-      yes.textContent = risk === 'danger' ? 'Allow anyway' : 'Allow'; yes.className = risk === 'danger' ? 'dangerBtn' : 'primary';
-      no.onclick = () => resolve(false); yes.onclick = () => resolve(true);
-      row.append(no, yes); card.appendChild(row);
-      openPanel(); mood('worried', 3000); say('Allow this? 👇', 15000);
-      log.scrollTop = log.scrollHeight;
-    });
-    card.querySelector('.cmdBtns').remove();
-    if (!ok) {
-      card.insertAdjacentHTML('beforeend', '<div class="cmdOut">✖ Denied - nothing was run.</div>');
-      history.push({ role: 'user', text: `(I denied the command "${cmd}" - it was NOT run. Don't run it again unless I ask.)` });
-      return null;
-    }
-    approved = true;
-  }
   const status = document.createElement('div'); status.className = 'cmdOut'; status.textContent = 'running...';
   card.appendChild(status); mood('think');
-  const r = await window.pip.cmdRun(cmd, approved);
+  const r = await window.pip.cmdRun(cmd);
+  if (r.denied) {
+    status.textContent = '✖ Denied - nothing was run.';
+    history.push({ role: 'user', text: '(I denied the proposed command. Do not run it again unless I ask.)' });
+    return null;
+  }
   const det = document.createElement('details');
   det.innerHTML = `<summary>${r.ok ? '✔ done' : '✖ error'} - show output</summary><pre>${esc(r.out || '(no output)')}</pre>`;
   status.replaceWith(det);

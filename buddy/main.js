@@ -542,7 +542,7 @@ function findApp(list, name) {
   return hit ? hit.a : null;
 }
 
-const { commandRisk } = require('./commands');   // read-only commands run at once, anything else needs the user's OK
+const { commandRisk } = require('./commands');   // advisory label; every command requires native confirmation
 
 const ALLOWED_TASKS = ['Organize', 'Backup', 'CleanTemp', 'Morning', 'DailyNote', 'ToPdf', 'Duplicates'];
 
@@ -764,15 +764,31 @@ function registerIpc() {
     if (!names.length || names[0] === 'NONE') return { ok: false, error: `"${name}" doesn't seem to be open.` };
     return { ok: true, label: names.join(', ') };
   });
-  // AI commands: the renderer asks how risky a command is, shows it, and only runs it after the user's OK (or at once if read-only)
+  // AI commands: every invocation requires independent native user confirmation.
   ipcMain.handle('cmd:risk', (_e, cmd) => commandRisk(cmd));
-  ipcMain.handle('cmd:run', async (_e, { cmd, approved }) => {
+  ipcMain.handle('cmd:run', async (event, { cmd } = {}) => {
     if (CHAT_ONLY) return NO_TOOLS;
     if (settings.allowCommands === false) return { ok: false, out: 'Running commands is turned off in Settings.' };
-    if (commandRisk(cmd) !== 'safe' && !approved) return { ok: false, out: 'Not approved by the user.' };
-    const r = await runPS(String(cmd), 60000);
+    if (typeof cmd !== 'string' || !cmd.trim() || cmd.length > 4000) {
+      return { ok: false, out: 'Invalid command or command too long to review safely.' };
+    }
+    // The renderer/AI cannot supply approval. Native dialog binds consent to this invocation.
+    const owner = BrowserWindow.fromWebContents(event.sender);
+    if (!owner || owner.isDestroyed()) return { ok: false, denied: true, out: 'Command not approved.' };
+    const { response } = await dialog.showMessageBox(owner, {
+      type: 'warning',
+      title: 'Approve PowerShell command',
+      message: 'Run this exact command on your computer?',
+      detail: cmd,
+      buttons: ['Cancel', 'Run'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    });
+    if (response !== 1) return { ok: false, denied: true, out: 'Not approved by the user.' };
+    const r = await runPS(cmd, 60000);
     fs.appendFile(path.join(app.getPath('userData'), 'commands.log'),
-      `${new Date().toISOString()}\t${approved ? 'approved' : 'auto'}\texit ${r.code}\t${String(cmd).replace(/\s+/g, ' ')}\n`, () => { });
+      `${new Date().toISOString()}\tapproved\texit ${r.code}\t${String(cmd).replace(/\s+/g, ' ')}\n`, () => { });
     return { ...r, out: r.out.length > 4000 ? r.out.slice(0, 4000) + '\n...(cut)' : r.out };
   });
   ipcMain.handle('tts:available', () => ttsAvailable());

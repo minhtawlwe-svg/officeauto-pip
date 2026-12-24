@@ -8,7 +8,7 @@ contextBridge.exposeInMainWorld('pip', {
   ttsWarm: () => ipcRenderer.send('tts:warm'),
   ttsCancel: () => ipcRenderer.send('tts:cancel'),
   cmdRisk: (cmd) => ipcRenderer.invoke('cmd:risk', cmd),
-  cmdRun: (cmd, approved) => ipcRenderer.invoke('cmd:run', { cmd, approved }),
+  cmdRun: (cmd) => ipcRenderer.invoke('cmd:run', { cmd }),
   appReady: () => ipcRenderer.invoke('app:ready'),
   updateInfo: () => ipcRenderer.invoke('update:info'),
   updateCheck: () => ipcRenderer.invoke('update:check'),
